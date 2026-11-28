@@ -3,8 +3,8 @@
      de 480 de ancho con el arte del juego (logo, fuentes ufo_negrita y ufo_texto, botones de la interfaz, el Alien).
      Lee las cinco tablas de Supabase igual que el juego (scripts/ranking.gd): ranking_<tabla>, con la clave pública.
      Las pestañas van cambiando solas (modo demo) hasta que se toca una. ?tabla=speedrun abre esa tabla.
-     Cada tabla enseña 10 puestos, salvo ORDEN (los que se lo han pasado): hasta 30, los que haya. Si hay más de 10, el
-     lienzo se alarga para que quepan (se hace scroll).
+     Cada tabla enseña 10 puestos. ORDEN (los que se lo han pasado) llega hasta 30, en páginas de 10 que pasan solas
+     (11-20 y 21-30 solo si hay jugadores para ellas).
      Diseño: Docs/web_rankings/ (opción A, «Fósforo»). La monta Tools/web/publicar_demo.sh, que pone la URL y la clave
      de Supabase de project.godot en https://gwifezglmzbjteytvmcz.supabase.co y sb_publishable_kR_EFExSEePtPflVNI-Cgg_Z0HyvPws y copia las imágenes a ../img/. -->
 <html lang="es">
@@ -39,8 +39,7 @@
 "use strict";
 const SUPABASE_URL = "https://gwifezglmzbjteytvmcz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_kR_EFExSEePtPflVNI-Cgg_Z0HyvPws";
-const W = 480, H_BASE = 572;
-let H = H_BASE;               // crece si la tabla ORDEN tiene más de 10 filas (ver ajustarAlto)
+const W = 480, H = 572;
 const AMARILLO = "#fad448", CLARO = "#d9d1f2", GRIS = "#9994b3", TENUE = "#6e688c", RAYA = "#3c3462";
 // arco iris de recreativa: un color por puesto, del caliente al frío
 const ARCO = ["#ff5c5c", "#ff9442", "#fad448", "#aae85a", "#54e296", "#48d6e2", "#60a0ff", "#9680ff", "#cc70f0", "#f06ec4"];
@@ -50,15 +49,15 @@ const COLUMNA = { final: "FECHA", porcentaje: "COMPLETADO", muertes: "MUERTES", 
 const EXPLICA = { final: "Quién se lo pasó antes", porcentaje: "Porcentaje completado del juego",
   muertes: "Menos muertes al pasárselo", speedrun: "Menos tiempo de juego al pasárselo",
   cucaracha: "Quién encontró antes la Cucaracha de Oro y Diamantes" };
-const FILAS = 10;
-const FILAS_FINAL = 30;        // la tabla ORDEN (los que se lo han pasado): hasta 30, los que haya
-const ALTO_FILA = 26;
+const FILAS = 10;               // filas por pantalla
+const FILAS_FINAL = 30;        // la tabla ORDEN: hasta 30, en páginas de FILAS
 const DEMO_SEG = 7;            // segundos por tabla en el modo demo
 
 const PARAMS = new URLSearchParams(location.search);
 let tabla = TABLAS.includes(PARAMS.get("tabla")) ? PARAMS.get("tabla") : "final";
 let demo = !PARAMS.has("tabla");
-let cambio = 0;                // cuándo se cambió de tabla (para el barrido de entrada de las filas)
+let cambio = 0;                // cuándo se cambió de tabla o de página (para el barrido de entrada de las filas)
+let pagina = 0;                // página de la tabla (solo ORDEN puede tener más de una)
 
 const lienzo = document.getElementById("lienzo");
 const pantalla = document.getElementById("pantalla");
@@ -166,25 +165,9 @@ async function leer() {
     datos = {};
     TABLAS.forEach((t, i) => { datos[t] = Array.isArray(res[i]) ? res[i] : []; });
     estado = "listo";
-    ajustarAlto();
   } catch (e) {
     estado = "error";
   }
-}
-
-// Filas que se dibujan en una tabla: 10 (con guiones si faltan); en ORDEN, más si se lo han pasado más de 10 (hasta 30)
-function filasDe(t) {
-  const n = (datos && datos[t]) ? datos[t].length : 0;
-  return t === "final" ? Math.max(FILAS, Math.min(FILAS_FINAL, n)) : FILAS;
-}
-// Alto del lienzo: el que pida la tabla más larga (ORDEN), para que no cambie al pasar de pestaña
-function ajustarAlto() {
-  const alto = H_BASE + (filasDe("final") - FILAS) * ALTO_FILA;
-  if (alto === H) return;
-  H = alto;
-  lienzo.height = H;
-  ctx.imageSmoothingEnabled = false;
-  ajustar();
 }
 
 // --- Escena ---
@@ -215,14 +198,21 @@ function boton(x, y, w, h, texto, foco, accion) {
   botones.push({ x, y, w, h, accion });
 }
 
-function elegir(t) { if (t !== tabla) { tabla = t; cambio = performance.now(); } }
+function elegir(t) { if (t !== tabla) { tabla = t; pagina = 0; cambio = performance.now(); } }
+// Páginas de 10 de una tabla: ORDEN, las que hagan falta para sus filas (máximo 3); las demás, una
+function paginas(t) {
+  if (t !== "final" || !datos || !datos[t]) return 1;
+  return Math.max(1, Math.ceil(Math.min(FILAS_FINAL, datos[t].length) / FILAS));
+}
 
 function dibujar(ms) {
   const t = ms / 1000;
   botones = [];
-  if (demo && ms - cambio > DEMO_SEG * 1000 && estado === "listo") {
-    tabla = TABLAS[(TABLAS.indexOf(tabla) + 1) % TABLAS.length];
-    cambio = ms;
+  // al rato pasa a la página siguiente; tras la última, en el modo demo, a la tabla siguiente (si no, vuelve a la 1.ª)
+  if (estado === "listo" && ms - cambio > DEMO_SEG * 1000) {
+    if (pagina + 1 < paginas(tabla)) { pagina++; cambio = ms; }
+    else if (demo) { tabla = TABLAS[(TABLAS.indexOf(tabla) + 1) % TABLAS.length]; pagina = 0; cambio = ms; }
+    else if (paginas(tabla) > 1) { pagina = 0; cambio = ms; }
   }
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
@@ -238,7 +228,8 @@ function dibujar(ms) {
   // pestañas: botones de cabina
   const bw = 84, sep = 6, x0 = Math.round((W - (bw * 5 + sep * 4)) / 2);
   TABLAS.forEach((k, i) => boton(x0 + i * (bw + sep), 160, bw, 17, PESTANA[k], k === tabla, () => { demo = false; elegir(k); }));
-  centrado(TEXTO, EXPLICA[tabla], W / 2, 186, GRIS);
+  const np = paginas(tabla);
+  centrado(TEXTO, EXPLICA[tabla] + (np > 1 ? "  ·  PÁGINA " + (pagina + 1) + "/" + np : ""), W / 2, 186, GRIS);
 
   // cabecera de la tabla
   const xPuesto = 134, xIni = 186, xMarca = 380;
@@ -251,21 +242,21 @@ function dibujar(ms) {
   // filas: entran una a una al cambiar de tabla, como en las recreativas
   const filas = (datos && datos[tabla]) || [];
   const visibles = Math.floor((ms - cambio) / 45);
-  const n = filasDe(tabla);
   let y = 232;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < FILAS; i++) {
     if (i < visibles) {
-      const col = ARCO[i % ARCO.length];
-      derecha(NEGRITA, String(i + 1), xPuesto, y, col, 2);
-      if (estado === "listo" && filas[i]) {
-        escribir(NEGRITA, String(filas[i].iniciales || "???"), xIni, y, col, 2);
-        derecha(NEGRITA, textoValor(tabla, filas[i]), xMarca, y, col, 2);
+      const col = ARCO[i];
+      const k = pagina * FILAS + i;     // puesto en la tabla (0 = el primero)
+      derecha(NEGRITA, String(k + 1), xPuesto, y, col, 2);
+      if (estado === "listo" && filas[k]) {
+        escribir(NEGRITA, String(filas[k].iniciales || "???"), xIni, y, col, 2);
+        derecha(NEGRITA, textoValor(tabla, filas[k]), xMarca, y, col, 2);
       } else {
         escribir(NEGRITA, "- - -", xIni, y, TENUE, 2);
         derecha(NEGRITA, "- - -", xMarca, y, TENUE, 2);
       }
     }
-    y += ALTO_FILA;
+    y += 26;
   }
   if (estado === "cargando") centrado(TEXTO, "CARGANDO LOS RÉCORDS...", W / 2, 236 + 26 * 4, AMARILLO);
   if (estado === "error") centrado(TEXTO, "SIN CONEXIÓN CON LOS RÉCORDS", W / 2, 236 + 26 * 4, AMARILLO);
