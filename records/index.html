@@ -3,8 +3,7 @@
      de 480 de ancho con el arte del juego (logo, fuentes ufo_negrita y ufo_texto, botones de la interfaz, el Alien).
      Lee las cinco tablas de Supabase igual que el juego (scripts/ranking.gd): ranking_<tabla>, con la clave pública.
      Las pestañas van cambiando solas (modo demo) hasta que se toca una. ?tabla=speedrun abre esa tabla.
-     Cada tabla enseña 10 puestos. ORDEN (los que se lo han pasado) llega hasta 30, en páginas de 10 que pasan solas
-     (11-20 y 21-30 solo si hay jugadores para ellas).
+     Cada tabla enseña hasta 20 puestos, en páginas de 10 que pasan solas (la 11-20 solo si hay jugadores para ella).
      Diseño: Docs/web_rankings/ (opción A, «Fósforo»). La monta Tools/web/publicar_demo.sh, que pone la URL y la clave
      de Supabase de project.godot en https://gwifezglmzbjteytvmcz.supabase.co y sb_publishable_kR_EFExSEePtPflVNI-Cgg_Z0HyvPws y copia las imágenes a ../img/. -->
 <html lang="es">
@@ -50,14 +49,14 @@ const EXPLICA = { final: "Quién se lo pasó antes", porcentaje: "Porcentaje com
   muertes: "Menos muertes al pasárselo", speedrun: "Menos tiempo de juego al pasárselo",
   cucaracha: "Quién encontró antes la Cucaracha de Oro y Diamantes" };
 const FILAS = 10;               // filas por pantalla
-const FILAS_FINAL = 30;        // la tabla ORDEN: hasta 30, en páginas de FILAS
+const FILAS_MAX = 20;          // puestos de cada tabla, en páginas de FILAS
 const DEMO_SEG = 7;            // segundos por tabla en el modo demo
 
 const PARAMS = new URLSearchParams(location.search);
 let tabla = TABLAS.includes(PARAMS.get("tabla")) ? PARAMS.get("tabla") : "final";
 let demo = !PARAMS.has("tabla");
 let cambio = 0;                // cuándo se cambió de tabla o de página (para el barrido de entrada de las filas)
-let pagina = 0;                // página de la tabla (solo ORDEN puede tener más de una)
+let pagina = 0;                // página de la tabla (hasta 2 en cada tabla)
 
 const lienzo = document.getElementById("lienzo");
 const pantalla = document.getElementById("pantalla");
@@ -160,7 +159,7 @@ async function leer() {
   if (SUPABASE_KEY.startsWith("eyJ")) cab.Authorization = "Bearer " + SUPABASE_KEY;
   try {
     const res = await Promise.all(TABLAS.map(t =>
-      fetch(SUPABASE_URL + "/rest/v1/ranking_" + t + "?select=*&limit=" + (t === "final" ? FILAS_FINAL : FILAS), { headers: cab })
+      fetch(SUPABASE_URL + "/rest/v1/ranking_" + t + "?select=*&limit=" + FILAS_MAX, { headers: cab })
         .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })));
     datos = {};
     TABLAS.forEach((t, i) => { datos[t] = Array.isArray(res[i]) ? res[i] : []; });
@@ -199,10 +198,10 @@ function boton(x, y, w, h, texto, foco, accion) {
 }
 
 function elegir(t) { if (t !== tabla) { tabla = t; pagina = 0; cambio = performance.now(); } }
-// Páginas de 10 de una tabla: ORDEN, las que hagan falta para sus filas (máximo 3); las demás, una
+// Páginas de 10 de una tabla: las que hagan falta para sus filas (máximo 2)
 function paginas(t) {
-  if (t !== "final" || !datos || !datos[t]) return 1;
-  return Math.max(1, Math.ceil(Math.min(FILAS_FINAL, datos[t].length) / FILAS));
+  if (!datos || !datos[t]) return 1;
+  return Math.max(1, Math.ceil(Math.min(FILAS_MAX, datos[t].length) / FILAS));
 }
 
 function dibujar(ms) {
