@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- Récords de UFO SEPU en la web (records/): la pantalla de récords de una recreativa de los 90, dibujada en un lienzo
      de 480 de ancho con el arte del juego (logo, fuentes ufo_negrita y ufo_texto, botones de la interfaz, el Alien).
-     Lee las cinco tablas de Supabase igual que el juego (scripts/ranking.gd): ranking_<tabla>, con la clave pública.
+     Lee las cinco tablas de Supabase igual que el juego (scripts/ranking.gd): ranking_<tabla>, con la clave pública;
+     y los tres minijuegos del menú (BAILE, TOQUES, TRIPLES) de la vista ranking_minijuegos, filtrando por juego.
      Las pestañas van cambiando solas (modo demo) hasta que se toca una. ?tabla=speedrun abre esa tabla.
      Cada tabla enseña hasta 20 puestos, en páginas de 10 que pasan solas (la 11-20 solo si hay jugadores para ella).
      Diseño: Docs/web_rankings/ (opción A, «Fósforo»). La monta Tools/web/publicar_demo.sh, que pone la URL y la clave
@@ -31,21 +32,26 @@
 </head>
 <body>
 <div class="pantalla" id="pantalla">
-  <canvas id="lienzo" width="480" height="572" aria-label="Récords de UFO SEPU"></canvas>
+  <canvas id="lienzo" width="480" height="590" aria-label="Récords de UFO SEPU"></canvas>
 </div>
 <noscript>Récords de UFO SEPU: hace falta JavaScript para verlos.</noscript>
 <script>
 "use strict";
 const SUPABASE_URL = "https://gwifezglmzbjteytvmcz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_kR_EFExSEePtPflVNI-Cgg_Z0HyvPws";
-const W = 480, H = 572;
+const W = 480, H = 590;
 const AMARILLO = "#fad448", CLARO = "#d9d1f2", GRIS = "#9994b3", TENUE = "#6e688c", RAYA = "#3c3462";
 // arco iris de recreativa: un color por puesto, del caliente al frío
 const ARCO = ["#ff5c5c", "#ff9442", "#fad448", "#aae85a", "#54e296", "#48d6e2", "#60a0ff", "#9680ff", "#cc70f0", "#f06ec4"];
-const TABLAS = ["final", "porcentaje", "muertes", "speedrun", "cucaracha"];
-const PESTANA = { final: "ORDEN", porcentaje: "PORCENTAJE", muertes: "MUERTES", speedrun: "SPEEDRUN", cucaracha: "CUCARACHA" };
-const COLUMNA = { final: "FECHA", porcentaje: "COMPLETADO", muertes: "MUERTES", speedrun: "TIEMPO", cucaracha: "FECHA" };
-const EXPLICA = { final: "Quién se lo pasó antes", porcentaje: "Porcentaje completado del juego",
+const TABLAS_JUEGO = ["final", "porcentaje", "muertes", "speedrun", "cucaracha"];
+const MINIJUEGOS = ["baile", "toques", "triples"];   // MINIJUEGOS del menú del juego (vista ranking_minijuegos)
+const TABLAS = TABLAS_JUEGO.concat(MINIJUEGOS);
+const PESTANA = { final: "ORDEN", porcentaje: "PORCENTAJE", muertes: "MUERTES", speedrun: "SPEEDRUN", cucaracha: "CUCARACHA",
+  baile: "BAILE", toques: "TOQUES", triples: "TRIPLES" };
+const COLUMNA = { final: "FECHA", porcentaje: "COMPLETADO", muertes: "MUERTES", speedrun: "TIEMPO", cucaracha: "FECHA",
+  baile: "ACIERTO", toques: "TOQUES", triples: "SEGUIDOS" };
+const EXPLICA = { baile: "Minijuego: concurso de baile de El Local", toques: "Minijuego: toques con Pacutus",
+  triples: "Minijuego: triples seguidos con Armen", final: "Quién se lo pasó antes", porcentaje: "Porcentaje completado del juego",
   muertes: "Menos muertes al pasárselo", speedrun: "Menos tiempo de juego al pasárselo",
   cucaracha: "Quién encontró antes la Cucaracha de Oro y Diamantes" };
 const FILAS = 10;               // filas por pantalla
@@ -150,6 +156,9 @@ function textoValor(t, f) {
     case "porcentaje": return Math.floor(+f.valor || 0) + " %";
     case "muertes": { const m = Math.floor(+f.valor || 0); return m + (m === 1 ? " MUERTE" : " MUERTES"); }
     case "speedrun": return textoTiempo(+f.valor || 0);
+    case "baile": return Math.floor(+f.valor || 0) + " %";
+    case "toques": { const n = Math.floor(+f.valor || 0); return n + (n === 1 ? " TOQUE" : " TOQUES"); }
+    case "triples": { const n = Math.floor(+f.valor || 0); return n + (n === 1 ? " SEGUIDO" : " SEGUIDOS"); }
   }
   return "";
 }
@@ -159,7 +168,9 @@ async function leer() {
   if (SUPABASE_KEY.startsWith("eyJ")) cab.Authorization = "Bearer " + SUPABASE_KEY;
   try {
     const res = await Promise.all(TABLAS.map(t =>
-      fetch(SUPABASE_URL + "/rest/v1/ranking_" + t + "?select=*&limit=" + FILAS_MAX, { headers: cab })
+      fetch(SUPABASE_URL + (MINIJUEGOS.includes(t)
+          ? "/rest/v1/ranking_minijuegos?select=quien,iniciales,valor,fecha&juego=eq." + t + "&limit=" + FILAS_MAX
+          : "/rest/v1/ranking_" + t + "?select=*&limit=" + FILAS_MAX), { headers: cab })
         .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })));
     datos = {};
     TABLAS.forEach((t, i) => { datos[t] = Array.isArray(res[i]) ? res[i] : []; });
@@ -226,22 +237,24 @@ function dibujar(ms) {
 
   // pestañas: botones de cabina
   const bw = 84, sep = 6, x0 = Math.round((W - (bw * 5 + sep * 4)) / 2);
-  TABLAS.forEach((k, i) => boton(x0 + i * (bw + sep), 160, bw, 17, PESTANA[k], k === tabla, () => { demo = false; elegir(k); }));
+  TABLAS_JUEGO.forEach((k, i) => boton(x0 + i * (bw + sep), 160, bw, 17, PESTANA[k], k === tabla, () => { demo = false; elegir(k); }));
+  const x1 = Math.round((W - (bw * 3 + sep * 2)) / 2);   // segunda fila: los minijuegos
+  MINIJUEGOS.forEach((k, i) => boton(x1 + i * (bw + sep), 180, bw, 17, PESTANA[k], k === tabla, () => { demo = false; elegir(k); }));
   const np = paginas(tabla);
-  centrado(TEXTO, EXPLICA[tabla] + (np > 1 ? "  ·  PÁGINA " + (pagina + 1) + "/" + np : ""), W / 2, 186, GRIS);
+  centrado(TEXTO, EXPLICA[tabla] + (np > 1 ? "  ·  PÁGINA " + (pagina + 1) + "/" + np : ""), W / 2, 204, GRIS);
 
   // cabecera de la tabla
   const xPuesto = 134, xIni = 186, xMarca = 380;
-  derecha(NEGRITA, "PUESTO", xPuesto, 210, GRIS);
-  escribir(NEGRITA, "INICIALES", xIni, 210, GRIS);
-  derecha(NEGRITA, COLUMNA[tabla], xMarca, 210, GRIS);
+  derecha(NEGRITA, "PUESTO", xPuesto, 228, GRIS);
+  escribir(NEGRITA, "INICIALES", xIni, 228, GRIS);
+  derecha(NEGRITA, COLUMNA[tabla], xMarca, 228, GRIS);
   ctx.fillStyle = RAYA;
-  for (let xx = 90; xx < 382; xx += 2) ctx.fillRect(xx, 223, 1, 1);
+  for (let xx = 90; xx < 382; xx += 2) ctx.fillRect(xx, 241, 1, 1);
 
   // filas: entran una a una al cambiar de tabla, como en las recreativas
   const filas = (datos && datos[tabla]) || [];
   const visibles = Math.floor((ms - cambio) / 45);
-  let y = 232;
+  let y = 250;
   for (let i = 0; i < FILAS; i++) {
     if (i < visibles) {
       const col = ARCO[i];
@@ -257,9 +270,9 @@ function dibujar(ms) {
     }
     y += 26;
   }
-  if (estado === "cargando") centrado(TEXTO, "CARGANDO LOS RÉCORDS...", W / 2, 236 + 26 * 4, AMARILLO);
-  if (estado === "error") centrado(TEXTO, "SIN CONEXIÓN CON LOS RÉCORDS", W / 2, 236 + 26 * 4, AMARILLO);
-  if (estado === "listo" && filas.length === 0 && visibles >= FILAS) centrado(NEGRITA, "¡SÉ EL PRIMERO!", W / 2, 232 + 26 * 4 + 6, AMARILLO, 2);
+  if (estado === "cargando") centrado(TEXTO, "CARGANDO LOS RÉCORDS...", W / 2, 254 + 26 * 4, AMARILLO);
+  if (estado === "error") centrado(TEXTO, "SIN CONEXIÓN CON LOS RÉCORDS", W / 2, 254 + 26 * 4, AMARILLO);
+  if (estado === "listo" && filas.length === 0 && visibles >= FILAS) centrado(NEGRITA, "¡SÉ EL PRIMERO!", W / 2, 250 + 26 * 4 + 6, AMARILLO, 2);
 
   // el Alien se ríe a un lado (animación de victoria) y su platillo espera aparcado al otro
   const f = Math.floor(ms / ALIEN_VICTORIA.ms) % ALIEN_VICTORIA.frames;
