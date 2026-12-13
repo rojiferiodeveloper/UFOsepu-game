@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- Cuenta atrás para el lanzamiento de UFO SEPU (sábado 28 de noviembre, 19:00). Página de entrada de la repo pública: se dibuja en un
      lienzo de 480x270 como el juego (fondo del título, logo, fuente ufo_negrita). Cuando llega la hora salen tres
-     botones, uno por plataforma: IPHONE (la ficha del App Store), ANDROID (android/: cómo unirse a la prueba cerrada por
-     el grupo de Google) y PC (el instalador de Windows). El de tu aparato sale resaltado; el que aún no está listo sale
+     botones, uno por plataforma: IPHONE (la ficha del App Store), ANDROID (la ficha de Google
+     Play) y PC (el instalador de Windows). El de tu aparato sale resaltado; el que aún no está listo sale
      en gris con PRÓXIMAMENTE. Abajo, siempre, RÉCORDS (records/) y AYUDA (soporte/).
      Para verla antes de hora: ?ya, y &plataforma=ios|android|pc para ver cada aparato; &todo para verlo todo listo.
      La monta Tools/web/publicar_demo.sh junto con las imágenes de img/. -->
@@ -35,12 +35,12 @@
 const LANZAMIENTO = Date.parse("2026-11-28T19:00:00+01:00");
 const RECORDS = "records/";
 const SOPORTE = "soporte/";
-const ANDROID = "android/";
 // iPhone/iPad: la ficha del App Store (publicada). Sin país en el enlace: Apple lleva a la tienda de cada uno.
 const APP_ID = "6838638980";
 const TIENDA_IOS = "https://apps.apple.com/app/id" + APP_ID;
 const IOS_LISTO = true;
-// Android: true cuando la prueba cerrada esté lista (el grupo y el enlace de tester van en android/index.html)
+// Android: la ficha de Google Play (publicada; ya no es prueba cerrada)
+const TIENDA_ANDROID = "https://play.google.com/store/apps/details?id=com.rojiferiodev.ufosepu";
 const ANDROID_LISTO = true;
 // PC: el instalador de Windows, en la última Release de la repo pública (lo sube Tools/build/publicar_windows.sh)
 const INSTALADOR = "https://github.com/rojiferiodeveloper/UFOsepu-game/releases/latest/download/UFO_SEPU_instalador.exe";
@@ -209,7 +209,7 @@ function eleccion(ms) {
   centrado("¡YA DISPONIBLE!", W / 2, 92, AMARILLO, 2);
   const opciones = [
     { id: "ios", texto: "IPHONE", listo: iosListo, sub: "Y IPAD · APP STORE", ir: TIENDA_IOS },
-    { id: "android", texto: "ANDROID", listo: ANDROID_LISTO || TODO, sub: "VERSIÓN DE PRUEBA", ir: ANDROID },
+    { id: "android", texto: "ANDROID", listo: ANDROID_LISTO || TODO, sub: "GOOGLE PLAY", ir: TIENDA_ANDROID },
     { id: "pc", texto: "PC", listo: PC_LISTO || TODO, sub: "WINDOWS · 40 MB", ir: INSTALADOR },
   ];
   const bw = 142, bh = 62, sep = 9, x0 = Math.round((W - bw * 3 - sep * 2) / 2), y0 = 124;
